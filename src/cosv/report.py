@@ -2,36 +2,40 @@
 
 from __future__ import annotations
 
+from . import BANDS
+
 
 def _top(counts):
-    """Most frequent facet value."""
+    """Most frequent facet value; ties break on the facet name."""
     if not counts:
         return ""
-    best = None
-    best_count = -1
-    for name in counts:
-        if counts[name] > best_count:
-            best = name
-            best_count = counts[name]
-    return best
+    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[0][0]
 
 
 def build(state):
-    """Return the published summary for one batch state."""
+    """Return the published summary for one batch state.
+
+    The nine keys are the frozen summary contract.  Band and facet maps are
+    emitted in sorted key order so the rendered text is byte-stable across
+    rebuilt batches and across Python hash-seed randomisation.
+    """
     table = state["index"]
     stats = state["stats"]
-    rekor = {name: 0 for name in set(rec["rekor"] for rec in state["records"])}
+    rekor = {}
     for rec in state["records"]:
-        rekor[rec["rekor"]] = 1
-    bands = {}
-    for band in set(rec["band"] for rec in state["records"]):
-        bands[band] = sum(1 for rec in state["records"] if rec["band"] == band)
+        name = rec["rekor"]
+        rekor[name] = rekor.get(name, 0) + 1
+    rekor = dict(sorted(rekor.items()))
+    bands = {name: 0 for name in BANDS}
+    for rec in state["records"]:
+        bands[rec["band"]] = bands.get(rec["band"], 0) + 1
+    bands = dict(sorted(bands.items()))
     return {
         "records": table["count"],
         "images": len(table["buckets"]),
         "refused": sum(stats["refused"].values()),
         "asks": stats["asks"],
-        "rows": stats["asks"],
+        "rows": stats["rows"],
         "bands": bands,
         "rekor": rekor,
         "top_rekor": _top(rekor),

@@ -1,4 +1,10 @@
-"""Grouping one ledger by its object and its facet."""
+"""Turning one batch of admitted records into the lookup table queries read.
+
+``buckets`` maps every object (image) to the *full* list of its record ids in
+admission order; a bucket is never overwritten by a later record of the same
+object.  ``bands`` and ``facets`` are the published tallies, counted from the
+derived ``band`` and the rekor facet of each record.
+"""
 
 from __future__ import annotations
 
@@ -12,12 +18,15 @@ def build(records, meter=None):
     bands = {name: 0 for name in BANDS}
     facets = {}
     for rec in records:
-        meter.spend(3)
-        buckets[rec["image"]] = [rec["id"]]
-        band = 'critical' if rec["weight"] >= 52 else 'high' if rec["weight"] >= 40 else 'low'
-        if band in bands:
-            bands[band] += 1
-        facets[rec["rekor"]] = 1
+        meter.spend(1)
+        name = rec["image"]
+        bucket = buckets.get(name)
+        if bucket is None:
+            buckets[name] = [rec["id"]]
+        else:
+            bucket.append(rec["id"])
+        bands[rec["band"]] = bands.get(rec["band"], 0) + 1
+        facets[rec["rekor"]] = facets.get(rec["rekor"], 0) + 1
     return {
         "buckets": buckets,
         "bands": bands,
